@@ -77,4 +77,10 @@ function read(bySid) {
   return v;
 }
 
-module.exports = { install, settingsArg, ownStatusCommand, read, STATUS };
+// an account that reports plan limits is not billed per token, whatever cost files its prepaid days left behind
+function addCost(v, n, cost) {
+  if (cost && !(v[n] && v[n].updated != null)) v[n] = Object.assign(v[n] || {}, { cost });
+  return v;
+}
+
+module.exports = { install, settingsArg, ownStatusCommand, read, addCost, STATUS };

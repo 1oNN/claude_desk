@@ -63,20 +63,33 @@ function transcriptExists(account, cwd, sid) {
   try { return fs.statSync(transcriptPath(account, cwd, sid)).size > 0; } catch { return false; }
 }
 
-// Removes a session's transcript and the folder Claude Code keeps beside it (subagents, tool output).
-// The folder is left alone if anything in it is a link, so a junction can never lead the delete elsewhere.
-function deleteTranscript(account, cwd, sid) {
-  if (!/^[0-9a-f-]{8,}$/i.test(String(sid || ''))) return { removed: [], error: 'no session id' };
-  const file = transcriptPath(account, cwd, sid), dir = file.slice(0, -'.jsonl'.length), removed = [];
-  const hasLink = d => fs.readdirSync(d, { withFileTypes: true }).some(e => e.isSymbolicLink() || (e.isDirectory() && hasLink(path.join(d, e.name))));
-  try { fs.unlinkSync(file); removed.push(file); } catch (e) { if (e.code !== 'ENOENT') return { removed, error: e.message }; }
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const there = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
+
+// Moves a closed session's transcript and the folder Claude Code keeps beside it (subagents, tool output) into _archive in
+// the same project folder, as YYYY-MM-DD_<name>_<sid>_closed. Never erases: a rename carries a link inside as a link.
+// A retry passes back the stem it got, so a half-done move finishes under the same name.
+function archiveTranscript(account, cwd, sid, name, opts = {}) {
+  if (!/^[0-9a-f-]{8,}$/i.test(String(sid || ''))) return { moved: [], error: 'no session id' };
+  const file = transcriptPath(account, cwd, sid), dir = file.slice(0, -'.jsonl'.length);
+  const todo = [file, dir].filter(there);
+  if (!todo.length) return { moved: [] };
+  const arch = path.join(path.dirname(file), '_archive');
   try {
-    const st = fs.lstatSync(dir);
-    if (st.isSymbolicLink() || !st.isDirectory()) return { removed, error: 'folder beside the transcript is not a plain folder, left alone' };
-    if (hasLink(dir)) return { removed, error: 'folder beside the transcript holds a link, left alone' };
-    fs.rmSync(dir, { recursive: true }); removed.push(dir);
-  } catch (e) { if (e.code !== 'ENOENT') return { removed, error: e.message }; }
-  return { removed };
+    fs.mkdirSync(arch, { recursive: true });
+    const st = fs.lstatSync(arch);
+    if (st.isSymbolicLink() || !st.isDirectory()) return { moved: [], error: `${arch} is not a plain folder, transcript left in place` };
+  } catch (e) { return { moved: [], error: e.message }; }
+  const base = [ymd(opts.now || new Date()), String(name || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64), sid, 'closed'].filter(Boolean).join('_');
+  let stem = opts.stem || base;
+  for (let i = 2; !opts.stem && (there(path.join(arch, stem + '.jsonl')) || there(path.join(arch, stem))); i++) stem = `${base}-${i}`;
+  const moved = [];
+  for (const from of todo) {
+    const to = path.join(arch, from === file ? stem + '.jsonl' : stem);
+    if (there(to)) return { moved, stem, error: `${to} already exists, ${from} left in place` };
+    try { fs.renameSync(from, to); moved.push(to); } catch (e) { return { moved, stem, error: e.message }; }
+  }
+  return { moved, stem };
 }
 
-module.exports = { getPrompt, configDir, transcriptPath, isInterrupted, transcriptExists, deleteTranscript };
+module.exports = { getPrompt, configDir, transcriptPath, isInterrupted, transcriptExists, archiveTranscript };

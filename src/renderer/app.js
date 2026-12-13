@@ -815,7 +815,7 @@ const paneMenu = (() => {
       el.appendChild(act('out', 'i-popout', 'Move to a new window', 'Ctrl+Shift+M'));
       for (const w of (snap.windows || []).filter(w => w.wid !== myWid)) { const r = act('to', 'i-popout', w.n === 1 ? 'Move back to the main window' : `Move to window ${w.n}`, (projectByKey(w.current) || {}).name || ''); r.dataset.wid = w.wid; el.appendChild(r); }
       el.appendChild(act('end', 'i-power', 'Close session', 'asks twice'));
-      if (s.kind !== 'shell' && s.machine === 'pc') el.appendChild(act('enddel', 'i-trash', 'Close and delete transcript', 'asks twice'));
+      if (s.kind !== 'shell' && s.machine === 'pc') el.appendChild(act('endarch', 'i-folder', 'Close and archive transcript', 'asks twice'));
     }
     if (v.n < MAXP) el.appendChild(act('split', 'i-split', 'Split: one more pane', `${v.n} panes to ${v.n + 1}`));
     if (v.n > 1 || v.restore) el.appendChild(act('max', v.n > 1 ? 'i-max' : 'i-restore', v.n > 1 ? 'Maximise this pane' : 'Restore the panes', v.n > 1 ? 'the others keep running as tabs' : `back to ${v.restore.n}`));
@@ -1089,7 +1089,7 @@ function paneAct(a, i, wid) {
   else if (a === 'out') { if (id) desk.moveSession(id, 'new'); }
   else if (a === 'to') { if (id) desk.moveSession(id, Number(wid)); }
   else if (a === 'close') closePane(i);
-  else if (a === 'end' || a === 'enddel') { if (id) endAsk.ask(id, a === 'enddel'); }
+  else if (a === 'end' || a === 'endarch') { if (id) endAsk.ask(id, a === 'endarch'); }
 }
 // one pane fills the area; the same button puts the old layout back, with this session where it was
 function toggleMax(i) {
@@ -1393,7 +1393,7 @@ const keysPop = {
 };
 POPS.push(keysPop);
 
-// closing a session asks twice: once to pick close or close and delete, then once more to be sure
+// closing a session asks twice: once to pick close or close and archive, then once more to be sure
 const endAsk = (() => {
   const el = $('#endask'), del = $('#ea-del');
   let id = null, step = 1, back = null;
@@ -1402,17 +1402,16 @@ const endAsk = (() => {
     const claude = s.kind !== 'shell', canDel = claude && s.machine === 'pc', d = canDel && del.checked;
     const busy = s.status === 'live' && s.state === 'working';
     $('#ea-del-row').hidden = !canDel || step === 2;
-    el.classList.toggle('danger', d);
     Dom.text($('#ea-step'), `Check ${step} of 2`);
     if (step === 1) {
-      Dom.text($('#ea-h'), d ? `Close ${s.name} and delete its transcript?` : `Close ${s.name}?`);
-      Dom.text($('#ea-p'), d ? 'It stops, leaves Desk, and its conversation file is deleted from disk.'
+      Dom.text($('#ea-h'), d ? `Close ${s.name} and archive its transcript?` : `Close ${s.name}?`);
+      Dom.text($('#ea-p'), d ? 'It stops and leaves Desk, and its conversation file moves to _archive in the same folder. Nothing is erased.'
         : claude ? 'It stops and leaves Desk. The transcript stays on disk, so claude --resume can still open it.' : 'The shell stops and leaves Desk.');
-      Dom.text($('#ea-ok'), d ? 'Close and delete' : 'Close session');
+      Dom.text($('#ea-ok'), d ? 'Close and archive' : 'Close session');
     } else {
-      Dom.text($('#ea-h'), d ? `Delete the transcript of ${s.name} for good?` : `Sure you want to close ${s.name}?`);
-      Dom.text($('#ea-p'), (busy ? 'It is working right now and that turn will be cut off. ' : '') + (d ? 'This cannot be undone: neither Desk nor Claude Code can bring the conversation back.' : 'It goes from the sidebar and the tabs.'));
-      Dom.text($('#ea-ok'), d ? 'Yes, delete it' : 'Yes, close it');
+      Dom.text($('#ea-h'), d ? `Move the transcript of ${s.name} to _archive?` : `Sure you want to close ${s.name}?`);
+      Dom.text($('#ea-p'), (busy ? 'It is working right now and that turn will be cut off. ' : '') + (d ? 'claude --resume stops listing it. Move the file back out of _archive, under its old name, to open it again.' : 'It goes from the sidebar and the tabs.'));
+      Dom.text($('#ea-ok'), d ? 'Yes, archive it' : 'Yes, close it');
     }
   }
   const api = {
@@ -1526,7 +1525,8 @@ function closePane(i) {
 // transcript undefined: forget as before; true or false: close through the two step ask
 async function forget(id, transcript) {
   const r = transcript === undefined ? await desk.forgetSession(id) : await desk.closeSession(id, { transcript });
-  if (transcript) toast(r && r.ok ? 'Session closed and its transcript deleted' : `Session closed, but the transcript was not deleted: ${(r && r.error) || 'unknown error'}`, r && r.ok ? undefined : 'error');
+  if (transcript) toast(!r || !r.ok ? `Session closed, but archiving its transcript stopped: ${(r && r.error) || 'unknown error'}. Nothing was erased.`
+    : r.moved && r.moved.length ? 'Session closed and its transcript moved to _archive' : 'Session closed. It had no transcript on disk', r && r.ok ? undefined : 'error');
   Terminals.dispose(id);
   delete ui.termZoom[id];
   if (ui.views[STACK]) Stack.removeFrom(view(STACK), id);

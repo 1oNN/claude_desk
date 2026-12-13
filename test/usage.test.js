@@ -27,3 +27,17 @@ test('the status line keeps context and model per session, and read hands them b
   assert.strictEqual(bySid['aaaa-1'].model, 'Opus 5.5');
   assert.ok(bySid['aaaa-1'].t > 0);
 });
+
+// an account that was prepaid once keeps its cost folder, which made Desk show it as API credit after it moved to a plan
+test('an account that reports plan limits never shows as API credit, one that reports none still does', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const cost = { month: '2026-12', total: 0, live: 0, open: 0, sessions: 2 };
+  const v = { 6: { five_hour: 16, seven_day: 3, updated: now } };
+  usage.addCost(v, 6, cost);
+  usage.addCost(v, 10, { ...cost, total: 4.5 });
+  usage.addCost(v, 11, null);
+  assert.strictEqual(v[6].cost, undefined);
+  assert.strictEqual(v[6].five_hour, 16);
+  assert.strictEqual(v[10].cost.total, 4.5);
+  assert.strictEqual(v[11], undefined);
+});

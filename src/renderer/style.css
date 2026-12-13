@@ -477,8 +477,6 @@ button:disabled { color: var(--ink-4); cursor: default; }
 #endask h2 { font: 600 var(--fs-16)/1.3 var(--font-display); margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
 #endask #ea-p { margin: 0 0 var(--sp-4); font-size: var(--fs-13); color: var(--ink-2); }
 #endask .acts { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-5); }
-#endask.danger .card { border-color: var(--st-failed); }
-#endask.danger button.primary { background: var(--st-failed); border-color: var(--st-failed); color: var(--surface-0); }
 .slot-head .pa button.end:hover { color: var(--st-failed); }
 
 /* first-run setup */

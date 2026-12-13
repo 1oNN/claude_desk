@@ -370,8 +370,7 @@ function readAccounts() {
       // a plain terminal session's file only wins when it is newer than what Desk's own sessions reported
       if (!v[n] || !v[n].updated || (j.updated || 0) > v[n].updated) v[n] = { five_hour: j.five_hour ?? null, seven_day: j.seven_day ?? null, five_hour_reset: j.five_hour_reset ?? null, seven_day_reset: j.seven_day_reset ?? null, updated: j.updated ?? null };
     } catch { /* missing or mid-write */ }
-    const cost = readCost(n);
-    if (cost) v[n] = Object.assign(v[n] || {}, { cost });
+    usage.addCost(v, n, readCost(n));
   }
   accountsCache = { at: Date.now(), v, sid };
   return v;
@@ -454,23 +453,24 @@ async function forgetSession(id) {
   stateMod.save(state);
 }
 
-// close = stop and forget; with transcript, the conversation file goes too, once the process has let go of it
+// close = stop and forget; with transcript, the conversation file moves to _archive beside it once the process has let go
 async function closeSession(id, opts = {}) {
   const s = byId(id); if (!s) return { ok: false, error: 'no such session' };
-  const del = opts.transcript && s.machine === 'pc' && s.kind !== 'shell' && s.sid;
-  if (opts.transcript && !del) return { ok: false, error: s.kind === 'shell' ? 'a shell has no transcript' : 'only sessions on this PC can delete their transcript' };
+  const arch = opts.transcript && s.machine === 'pc' && s.kind !== 'shell' && s.sid;
+  if (opts.transcript && !arch) return { ok: false, error: s.kind === 'shell' ? 'a shell has no transcript' : 'only sessions on this PC can archive their transcript' };
   await stopSession(id);
   for (let i = 0; i < 50 && pc.isLive(id); i++) await new Promise(r => setTimeout(r, 100));
   await forgetSession(id);
-  if (!del) return { ok: true };
-  let r = { removed: [] };
+  if (!arch) return { ok: true };
+  let r = { moved: [] };
   for (let i = 0; i < 10; i++) {
-    r = alliance.deleteTranscript(s.account, s.cwd || s.project, s.sid);
-    if (!r.error || !/EBUSY|EPERM/.test(r.error)) break;
+    r = alliance.archiveTranscript(s.account, s.cwd || s.project, s.sid, s.name, { stem: r.stem });
+    if (!r.error || !/EBUSY|EPERM|EACCES/.test(r.error)) break;
     await new Promise(res => setTimeout(res, 300));
   }
-  log('closed and deleted transcript', s.name, r.removed.length, r.error || '');
-  return { ok: !r.error, removed: r.removed.length, error: r.error };
+  if (r.error) log('transcript archive failed', s.name, r.error, r.moved.length ? `after moving ${r.moved.join(' and ')}` : 'nothing moved');
+  else log('closed and archived transcript', s.name, r.moved.length ? `to ${r.moved.join(' and ')}` : 'none on disk');
+  return { ok: !r.error, moved: r.moved, error: r.error };
 }
 
 async function sayToProject(projectKey, text) {
