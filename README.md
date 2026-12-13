@@ -269,10 +269,12 @@ focus; inside a terminal Alt stays with Claude Code.
 ### Closing a session
 
 The power icon in a pane head, or Close session in the pane menu, stops the session and
-removes it from Desk. Close and delete transcript, in the pane menu, also deletes the
-conversation file and the folder beside it. Both ask twice, and the second check starts on
-Cancel, so Enter twice closes nothing. The pane's x only closes the pane and leaves the session
-running. Shells and remote sessions have no delete option.
+removes it from Desk. Close and archive transcript, in the pane menu, also moves the
+conversation file and the folder beside it into `_archive` in the same folder, named
+`YYYY-MM-DD_<name>_<session id>_closed`, and writes the new path to `desk.log`. Nothing is
+erased. Both ask twice, and the second check starts on Cancel, so Enter twice closes nothing.
+The pane's x only closes the pane and leaves the session running. Shells and remote sessions
+have no archive option.
 
 ### Keys
 

@@ -52,11 +52,12 @@ Claude Code process; Desk only draws its terminal.</p>
   <li id="close"><b>Close</b> is the power icon in a pane head, or Close session in the pane
   menu. It stops the session and removes it from Desk, and it asks twice. The pane's x only
   closes the pane; the session keeps running in the sidebar.</li>
-  <li><b>Close and delete transcript</b> (pane menu, or the box in the first check) also
-  deletes the conversation file and the folder beside it, for good. The second check starts
-  on Cancel, so pressing Enter twice closes nothing. Shells and sessions on another machine
-  have no delete option, and the delete will not follow a link out of the account
-  folder.</li>
+  <li><b>Close and archive transcript</b> (pane menu, or the box in the first check) also
+  moves the conversation file and the folder beside it into <code>_archive</code> in the same
+  folder, named <code>YYYY-MM-DD_&lt;name&gt;_&lt;session id&gt;_closed</code>, and writes the new
+  path to <code>desk.log</code>. Nothing is erased; move the file back under its old name to
+  resume it. The second check starts on Cancel, so pressing Enter twice closes nothing. Shells
+  and sessions on another machine have no archive option.</li>
   <li><b>Say to Claude sessions</b> (Edit menu) sends one message to the idle Claude sessions
   in the projects you tick. Busy sessions are skipped and named, because typed text would
   answer whatever prompt they have open.</li>
