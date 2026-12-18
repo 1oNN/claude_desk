@@ -78,3 +78,34 @@ test('a renamed session keeps its real name on disk next to the label', async ()
   assert.strictEqual(back.name, 'a-1a');
   assert.strictEqual(back.title, 'webhook retries');
 });
+
+test('a new window opens on the same project with as many panes, all empty', () => {
+  const sizes = { 8: { r: [0.6, 0.4], c: [[0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25]] }, 2: { r: [1], c: [[0.5, 0.5]] } };
+  const from = { wid: 1, current: 'pc:F:\\a', nav: 'projects', stack: false, views: { 'pc:F:\\a': { n: 8, slots: ['1', '2', '3', '4', '5', '6', '7', '8'], focus: 5, sizes }, 'pc:F:\\b': { n: 2, slots: ['9'] } } };
+  const o = S.freshWindow(from);
+  assert.strictEqual(o.current, 'pc:F:\\a');
+  assert.strictEqual(o.nav, 'projects');
+  assert.deepStrictEqual(Object.keys(o.views), ['pc:F:\\a']);
+  const v = o.views['pc:F:\\a'];
+  assert.strictEqual(v.n, 8);
+  assert.deepStrictEqual(v.slots, Array(8).fill(null));
+  assert.strictEqual(v.focus, 0);
+  assert.deepStrictEqual(v.sizes, { 8: sizes[8] });
+  v.sizes[8].r[0] = 0.9;
+  assert.strictEqual(from.views['pc:F:\\a'].sizes[8].r[0], 0.6, 'the old window keeps its own sizes');
+  assert.deepStrictEqual(from.views['pc:F:\\a'].slots, ['1', '2', '3', '4', '5', '6', '7', '8'], 'nothing leaves the old window');
+});
+
+test('a new window counts the panes a maximised layout will come back to', () => {
+  const o = S.freshWindow({ current: 'k', views: { k: { n: 1, slots: ['x'], restore: { n: 6, slots: ['x', 'y'], focus: 1 } } } });
+  assert.strictEqual(o.views.k.n, 6);
+  assert.strictEqual(o.views.k.restore, undefined);
+});
+
+test('a new window takes the project it is asked for, else Home', () => {
+  assert.deepStrictEqual(S.freshWindow({ current: 'a', views: { b: { n: 3 } } }, 'b').views.b.n, 3);
+  assert.deepStrictEqual(S.freshWindow({ current: 'a', views: {} }, 'c').views.c.n, 1);
+  assert.deepStrictEqual(S.freshWindow({ nav: 'home', views: {} }), { nav: 'home' });
+  assert.deepStrictEqual(S.freshWindow(null), { nav: 'home' });
+  assert.strictEqual(S.freshWindow({ current: 'k', views: { k: { n: 40 } } }).views.k.n, 8);
+});

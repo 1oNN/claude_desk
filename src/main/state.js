@@ -83,6 +83,18 @@ function uiFor(state, wid) {
   return out;
 }
 
+// a new window: the project the old one is on, as many panes (a maximised layout counts what it restores to), all empty
+function freshWindow(from, project) {
+  const cur = typeof project === 'string' && project ? project : from && typeof from.current === 'string' && from.current ? from.current : null;
+  if (!cur) return { nav: 'home' };
+  const v = from && from.views && from.views[cur];
+  const was = v && v.restore && v.n === 1 ? v.restore.n : v && v.n;
+  const n = Math.min(8, Math.max(1, Math.round(Number(was)) || 1));
+  const view = { n, slots: Array(8).fill(null), focus: 0 };
+  if (v && v.sizes && v.sizes[n]) view.sizes = { [n]: JSON.parse(JSON.stringify(v.sizes[n])) };
+  return { current: cur, nav: 'projects', views: { [cur]: view } };
+}
+
 // a new project folder name: one plain segment, nothing Windows reserves, not already there
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 function checkProjectName(name, root) {
@@ -97,4 +109,4 @@ function checkProjectName(name, root) {
   return null;
 }
 
-module.exports = { load, save, saveNow, migrate, mergeUi, uiFor, checkProjectName, cleanTitle, LAYOUT_KEYS, FILE };
+module.exports = { load, save, saveNow, migrate, mergeUi, uiFor, freshWindow, checkProjectName, cleanTitle, LAYOUT_KEYS, FILE };

@@ -619,6 +619,12 @@ function createWindow(rec, opts = {}) {
   if (!lastFocused) lastFocused = wid;
   return win;
 }
+// New window, from any route: the project of the window it came from, its pane count, nothing in the panes
+function freshFrom(wid, project) {
+  const keys = new Set([...pcProjects(), ...laptopProjects()].map(p => p.key));
+  const o = stateMod.freshWindow(state.windows.find(r => r.wid === wid), keys.has(project) ? project : null);
+  return o.current && !keys.has(o.current) ? { nav: 'home' } : o;
+}
 function openWindow(o, from) {
   const rec = newRecord(o || {});
   const win = createWindow(rec, { from });
@@ -721,8 +727,7 @@ const dialogWin = e => BrowserWindow.fromWebContents(e.sender) || mainWin();
 handle('desk:newWindow', (e, o) => {
   o = o && typeof o === 'object' ? o : {};
   if (typeof o.session === 'string') return moveSession(o.session, 'new', winOf(e));
-  const project = typeof o.project === 'string' && [...pcProjects(), ...laptopProjects()].some(p => p.key === o.project) ? o.project : null;
-  return openWindow(project ? { current: project, nav: 'projects' } : { nav: 'home' }, winOf(e)).wid;
+  return openWindow(freshFrom(winOf(e), o.project), winOf(e)).wid;
 });
 handle('desk:moveSession', (e, id, to) => moveSession(id, to === 'new' ? 'new' : Number(to), winOf(e)));
 handle('desk:focusWindow', (_e, wid) => { const w = wins.get(Number(wid)); if (!live(w)) return false; if (w.isMinimized()) w.restore(); w.focus(); return true; });
@@ -874,7 +879,7 @@ if (DEBUG_DIR) {
     write: async c => { const s = byId(c.id); if (s.machine === 'pc') pc.write(c.id, c.text); else laptop.write(c.id, c.text); return true; },
     memory: async () => { await samplePcMemory(); await pollLaptop(); return snapshot(); },
     windows: async () => ({ list: windowList(), records: state.windows, owners: Object.fromEntries(owner) }),
-    newWindow: async c => openWindow(c.project ? { current: c.project, nav: 'projects' } : { nav: 'home' }).wid,
+    newWindow: async c => { const from = c.from != null ? Number(c.from) : lastFocused; return openWindow(freshFrom(from, c.project), from).wid; },
     move: async c => moveSession(c.id, c.to, null),
     close: async c => { W(c).close(); return true; },
     bounds: async c => { const w = W(c); if (c.bounds) w.setBounds(c.bounds); return w.getBounds(); },

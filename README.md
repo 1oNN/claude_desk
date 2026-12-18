@@ -142,6 +142,10 @@ reads or stores your token; Claude Code keeps it in that folder like it always d
 A new account shares your skills, agents, commands, plugins and `CLAUDE.md` with the main
 account through directory junctions, so you keep one copy. Junctions need no admin rights.
 
+The account chip left of + session says which account new sessions start as. Click it for
+every account with its limits: click a row to make it the default, or its + session button to
+start a session as that account straight away.
+
 </details>
 
 <details>
@@ -168,13 +172,15 @@ an account already has its own `statusLine`, Desk leaves it alone and shows no u
 <details>
 <summary><b>Windows</b></summary>
 
-File, New window opens a second window over the same
-sessions. Each window keeps its own projects, panes and layout, and Desk reopens them all at
-their saved size on the next start.
+File, New window opens a second window on the project you are in, with as many panes as the
+window you opened it from, all empty, so eight chats here and eight more there is one click.
+Each window keeps its own projects, panes
+and layout, and Desk reopens them all at their saved size on the next start.
 
-A session shows in one window at a time. Move pane to a new window (Ctrl+Shift+M) takes the
-focused pane out; the process keeps running and its output carries on in the new window. The
-old window marks it "in window 2". Closing a window that is not the last one only closes the
+A session shows in one window at a time, and only that window's tab row lists it; the sidebar
+lists every session and marks the ones open in another window. Move pane to a new window
+(Ctrl+Shift+M) takes the focused pane out; the process keeps running and its output carries
+on in the new window. The old window's sidebar marks it "in window 2". Closing a window that is not the last one only closes the
 window. Closing the last one stops the sessions, as before.
 
 </details>

@@ -269,7 +269,7 @@ function renderHomeLeft() {
     linkRow('i-terminal', 'New shell', proj ? `in ${pname()}  Ctrl+Shift+T` : 'pick a project first', () => proj ? newSession('shell') : openPalette('jump'), proj ? '' : 'dim'),
     linkRow('i-folder-plus', 'Open folder', 'any folder on this PC', () => desk.addProject('pc', null)),
     linkRow('i-folder', 'New project', su.projectsRoot ? `a new folder in ${su.projectsRoot}` : 'set a projects folder first', () => su.projectsRoot ? openPalette('project') : Settings.goTo('Paths'), su.projectsRoot ? '' : 'dim'),
-    linkRow('i-desk', 'New window', 'over the same sessions', () => desk.newWindow({ project: ui.current || null })),
+    linkRow('i-desk', 'New window', 'same project, empty panes', () => desk.newWindow({ project: ui.current || null })),
   );
   const rec = $('#home-recent'); rec.textContent = '';
   for (const p of recent.slice(0, 6)) rec.appendChild(linkRow('i-folder', p.name, (p.machine === 'laptop' ? 'laptop  ' : '') + (p.path || p.dir || ''), () => showProject(p.key)));
@@ -628,10 +628,11 @@ function renderAccount() {
   const sig = JSON.stringify([list, cur, list.map(n => (snap.accounts || {})[n]), list.map(accInfo)]);
   if (sig === lastAccSig) return;
   lastAccSig = sig;
-  fillAccRows(pop, list, cur);
+  fillAccRows(pop, list, cur, true);
 }
 // one row per account with its role and limits (or, for an API credit account, what it has cost); the account chip, + session and the pane menu share it
-function fillAccRows(pop, list, cur) {
+// the chip's rows also get a + session button, which starts a chat as that account straight away
+function fillAccRows(pop, list, cur, start) {
   const acc = snap.accounts || {};
   const pc = (currentProject() || {}).machine !== 'laptop';
   Dom.keyed(pop, list.map(n => ({ n, a: acc[n], i: pc ? accInfo(n) : null })), it => String(it.n), () => {
@@ -640,6 +641,7 @@ function fillAccRows(pop, list, cur) {
     const t = Dom.h('span', 'txt'); t.appendChild(Dom.h('span', 'nm')); t.appendChild(Dom.h('span', 'role')); r.appendChild(t);
     const lim = Dom.h('span', 'lim'); lim.appendChild(Dom.h('span', 'bars')); lim.appendChild(Dom.h('span', 'lt')); r.appendChild(lim);
     const bars = lim.firstChild; for (let i = 0; i < 2; i++) { const b = Dom.h('span', 'bar'); b.appendChild(Dom.h('i')); bars.appendChild(b); }
+    if (start) { const b = Dom.h('button', 'ibtn text acc-new'); b.type = 'button'; b.append(svgUse('i-plus'), Dom.h('span', 'lbl', 'session')); r.appendChild(b); }
     return r;
   }, (r, it) => {
     r.classList.toggle('on', it.n === cur);
@@ -648,7 +650,7 @@ function fillAccRows(pop, list, cur) {
     setAccChip(r.firstChild, it.n);
     Dom.text(r.children[1].firstChild, it.i ? it.i.name : `claude-${it.n}`);
     Dom.text(r.children[1].lastChild, it.i ? (it.i.signedIn ? (it.i.role || it.i.email || 'general') : 'not signed in yet') : (snap.roles[it.n] || 'general'));
-    const lim = r.lastChild, bars = lim.firstChild;
+    const lim = r.children[2], bars = lim.firstChild;
     const five = it.a ? pct(it.a.five_hour) : null, seven = it.a ? pct(it.a.seven_day) : null;
     bars.hidden = five == null && seven == null;
     bars.children[0].hidden = five == null; bars.children[0].firstChild.style.width = (five || 0) + '%';
@@ -656,18 +658,23 @@ function fillAccRows(pop, list, cur) {
     bars.children[0].classList.toggle('hot', five != null && five >= 80);
     bars.children[1].classList.toggle('hot', seven != null && seven >= 80);
     Dom.text(lim.lastChild, limitText(it.a));
+    const nb = r.querySelector(':scope > .acc-new');
+    if (nb) { const t = `New Claude session as ${it.i ? it.i.name : `claude-${it.n}`} in ${pname()}`; Dom.attr(nb, 'title', t); Dom.attr(nb, 'aria-label', t); }
     const c = it.a && it.a.cost;
     if (c) Dom.attr(r, 'title', `API credit account, billed per token. ${c.sessions} session${c.sessions === 1 ? '' : 's'} in ${monthName(c.month)}, ${c.open} open now. From the status line, so the last 30 s of a session can be missing`);
     else Dom.attr(r, 'title', it.a && it.a.five_hour_reset ? `${fmtReset(it.a.five_hour_reset)} (5 h)${it.a.seven_day_reset ? `, ${fmtReset(it.a.seven_day_reset)} (7 d)` : ''}` : null);
-  }, { sig: it => JSON.stringify([it.n === cur, it.a, it.i]) });
+  }, { sig: it => JSON.stringify([it.n === cur, it.a, it.i, start ? pname() : '']) });
 }
 let accPop = null;
 function openAccountPop(open) { accPop.open(open); }
 $('#accpop').addEventListener('click', e => {
   const r = e.target.closest('.row'); if (!r) return;
   const p = currentProject(); if (!p) return;
+  openAccountPop(false);
+  // + session on a row: a new chat as that account, in the first empty pane (newSession makes it the chip's account too)
+  if (e.target.closest('.acc-new')) { newSession('claude', Number(r.dataset.n)); return; }
   ui.lastAccount[p.machine] = Number(r.dataset.n); saveUi();
-  openAccountPop(false); renderAccount();
+  renderAccount();
 });
 
 let lastTabSig = '';
@@ -678,8 +685,9 @@ function renderTabs() {
   const sb = $('#stack-btn'); sb.classList.toggle('on', !!ui.stack); sb.setAttribute('aria-pressed', ui.stack ? 'true' : 'false');
   if (!p) { Dom.keyed(tabs, [], () => '', () => null, () => {}); lastTabSig = ''; return; }
   const v = curView();
-  const sessions = snap.sessions.filter(s => s.machine === p.machine && s.project === p.dir).sort((a, b) => a.order - b.order);
-  const sig = JSON.stringify([sessions.map(s => [s.id, s.name, s.glyph, s.status, s.state, s.account, (awayWin(s.id) || {}).n]), v.slots, v.focus, v.n]);
+  // a chat open in another window is that window's; the sidebar still lists it, marked with the window
+  const sessions = snap.sessions.filter(s => s.machine === p.machine && s.project === p.dir && !awayWin(s.id)).sort((a, b) => a.order - b.order);
+  const sig = JSON.stringify([sessions.map(s => [s.id, s.name, s.glyph, s.status, s.state, s.account]), v.slots, v.focus, v.n]);
   for (const b of $$('#panespop .split')) { b.classList.toggle('on', Number(b.dataset.n) === v.n); b.setAttribute('aria-checked', Number(b.dataset.n) === v.n ? 'true' : 'false'); }
   Dom.text($('#panes-n'), `${v.n} pane${v.n === 1 ? '' : 's'}`);
   if (sig === lastTabSig) return;
@@ -687,8 +695,7 @@ function renderTabs() {
   const items = sessions.map(s => {
     const idx = v.slots.indexOf(s.id);
     const placed = idx >= 0 && idx < v.n;
-    const away = awayWin(s.id);
-    return { s, placed, away: away ? away.n : 0, focused: placed && idx === v.focus, slotno: placed && v.n > 1 ? String(idx + 1) : away ? `w${away.n}` : '', colour: (accInfo(s.account) || {}).colour || snap.colours[s.account] || snap.colours[0] };
+    return { s, placed, focused: placed && idx === v.focus, slotno: placed && v.n > 1 ? String(idx + 1) : '', colour: (accInfo(s.account) || {}).colour || snap.colours[s.account] || snap.colours[0] };
   });
   Dom.keyed(tabs, items, it => it.s.id, () => {
     const t = document.createElement('div');
@@ -703,16 +710,15 @@ function renderTabs() {
   }, (t, it) => {
     const [dot, glyph, name, slotno] = t.children;
     t.classList.toggle('placed', it.placed);
-    t.classList.toggle('away', !!it.away);
-    Dom.attr(t, 'title', it.away ? `${it.s.name} is shown in ${it.away === 1 ? 'the main window' : 'window ' + it.away}. Click to go there, drag it to a pane to move it here` : it.s.handle && it.s.handle !== it.s.name ? `${it.s.name}, Claude Code knows it as ${it.s.handle}` : null);
+    Dom.attr(t, 'title', it.s.handle && it.s.handle !== it.s.name ? `${it.s.name}, Claude Code knows it as ${it.s.handle}` : null);
     t.classList.toggle('focused', it.focused);
     if (dot.style.background !== it.colour) dot.style.background = it.colour;
     Sidebar.setGlyph(glyph, Sidebar.glyphOf(it.s));
     Dom.text(name, it.s.name);
     slotno.hidden = !it.slotno; Dom.text(slotno, it.slotno);
     Dom.attr(t, 'aria-selected', it.focused ? 'true' : 'false'); t.tabIndex = it.focused ? 0 : -1;
-    Dom.attr(t, 'aria-label', `${it.s.name}, ${STATE_WORD[stateOf(it.s)] || stateOf(it.s)}${it.placed ? (it.slotno ? `, pane ${it.slotno}` : ', shown') : it.away ? `, in window ${it.away}` : ''}`);
-  }, { sig: it => JSON.stringify([it.s.name, it.s.handle, it.s.glyph, it.s.status, it.s.state, it.placed, it.away, it.focused, it.slotno, it.colour]) });
+    Dom.attr(t, 'aria-label', `${it.s.name}, ${STATE_WORD[stateOf(it.s)] || stateOf(it.s)}${it.placed ? (it.slotno ? `, pane ${it.slotno}` : ', shown') : ''}`);
+  }, { sig: it => JSON.stringify([it.s.name, it.s.handle, it.s.glyph, it.s.status, it.s.state, it.placed, it.focused, it.slotno, it.colour]) });
   if (!items.some(it => it.focused)) { const first = tabs.querySelector('.tab'); if (first) first.tabIndex = 0; }
   const f = items.find(it => it.focused);
   if (f) revealTab(f.s.id);
@@ -756,8 +762,8 @@ function renderTabPop(items) {
     setAccChip(r.firstChild, it.s.account);
     Dom.text(r.children[1].firstChild, it.s.name);
     Dom.text(r.children[1].lastChild, STATE_WORD[stateOf(it.s)] || stateOf(it.s));
-    Dom.text(r.lastChild, it.placed ? (it.slotno ? `pane ${it.slotno}` : 'shown') : it.away ? `in window ${it.away}` : '');
-  }, { sig: it => JSON.stringify([it.s.name, it.s.account, it.placed, it.away, it.slotno, stateOf(it.s)]) });
+    Dom.text(r.lastChild, it.placed ? (it.slotno ? `pane ${it.slotno}` : 'shown') : '');
+  }, { sig: it => JSON.stringify([it.s.name, it.s.account, it.placed, it.slotno, stateOf(it.s)]) });
 }
 // a popover under a tab bar button: Esc, a click outside and a pick close it; focus lands on the first marked row
 function popover(popSel, btnSel, onOpen) {
@@ -779,7 +785,7 @@ function popover(popSel, btnSel, onOpen) {
     },
   };
   $(btnSel).onclick = e => { e.stopPropagation(); api.open(!api.isOpen()); };
-  $(popSel).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.closest('.row')?.click(); } });
+  $(popSel).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.target.closest('button') || e.target.closest('.row'))?.click(); } });
   document.addEventListener('mousedown', e => { if (api.isOpen() && !e.target.closest(popSel + ', ' + btnSel)) api.open(false); });
   POPS.push(api);
   return api;
@@ -944,9 +950,7 @@ function renderSlots() {
       if ((s.status === 'stopped' || s.status === 'exited') && !Terminals.hasOverlay(id)) Terminals.overlay(id, notStartedCopy(s), true);
     } else {
       for (const w of slot.querySelectorAll(':scope > .termwrap')) Terminals.unplace(w.dataset.id);
-      let e = slot.querySelector('.slot-empty');
-      if (!e) { e = document.createElement('div'); e.className = 'slot-empty'; slot.appendChild(e); }
-      Dom.text(e, v.stack ? 'click a chat on the left to stack it here' : 'click a tab, or drag one here');
+      if (!slot.querySelector('.slot-empty')) { const e = document.createElement('div'); e.className = 'slot-empty'; slot.appendChild(e); }
     }
   }
   layoutSlots();
@@ -1108,8 +1112,17 @@ function toggleMax(i) {
   saveUi(); renderSlots(); renderTabs(); renderSidebar(true);
   if (v.slots[v.focus]) Terminals.focus(v.slots[v.focus]);
 }
+// what an empty pane says: with no tab left to click (a new window, say), how to start a chat in it
+function emptyHint(v) {
+  if (v.stack) return 'click a chat on the left to stack it here';
+  const p = currentProject(), shown = v.slots.slice(0, v.n);
+  const spare = p && snap.sessions.some(s => s.machine === p.machine && s.project === p.dir && !awayWin(s.id) && !shown.includes(s.id));
+  return spare ? 'click a tab, or drag one here' : 'press + session to start a chat here';
+}
 function renderPaneHeads() {
   if (!hasWork()) return;
+  const hint = emptyHint(curView());
+  for (const e of $$('#slots > .slot > .slot-empty')) Dom.text(e, hint);
   for (const slot of $$('#slots > .slot')) {
     const h = slot.querySelector(':scope > .slot-head'); if (!h) continue;
     const s = sessionById(slot.dataset.sid);
@@ -1470,14 +1483,14 @@ function focusPane(i) {
   focusSlot(i);
   if (v.slots[i]) Terminals.focus(v.slots[i]);
 }
-// next or previous session into the focused pane, skipping ones already shown in another pane
+// next or previous session into the focused pane, skipping ones already shown in another pane or window
 function cycleTab(dir) {
   if (ui.stack) { const v = curView(); if (v.n > 1) focusPane((v.focus + dir + v.n) % v.n); return; }
   const p = currentProject(); if (!p) return;
   const v = curView();
   const cur = v.slots[v.focus];
   const shownElsewhere = new Set(v.slots.slice(0, v.n).filter((id, j) => id && j !== v.focus));
-  const list = snap.sessions.filter(s => s.machine === p.machine && s.project === p.dir && !shownElsewhere.has(s.id)).sort((a, b) => a.order - b.order);
+  const list = snap.sessions.filter(s => s.machine === p.machine && s.project === p.dir && !shownElsewhere.has(s.id) && !awayWin(s.id)).sort((a, b) => a.order - b.order);
   if (!list.length) return;
   const idx = list.findIndex(s => s.id === cur);
   const next = list[((idx < 0 ? (dir > 0 ? -1 : 0) : idx) + dir + list.length) % list.length];
@@ -1550,7 +1563,7 @@ const COMMANDS = [
   { id: 'shell', name: 'New shell', key: 'Ctrl+Shift+T', sub: () => `a plain terminal in ${pname()}`, when: inProject, run: () => newSession('shell') },
   { id: 'addpc', name: 'Add a folder', sub: 'pick any folder on this PC to work in', run: () => desk.addProject('pc', null) },
   { id: 'proj-new', name: 'New project', sub: () => `a new folder in ${(snap && snap.setup && snap.setup.projectsRoot) || 'the projects folder'}`, when: () => !!(snap && snap.setup && snap.setup.projectsRoot), run: () => openPalette('project') },
-  { id: 'win-new', name: 'New window', sub: 'another Desk window over the same sessions', run: () => desk.newWindow({ project: ui.current || null }) },
+  { id: 'win-new', name: 'New window', sub: 'another Desk window: same project, as many panes, all empty', run: () => desk.newWindow({ project: ui.current || null }) },
   { id: 'rename', name: 'Rename this session', sub: () => { const s = sessionById(focusedId()); return s ? `${s.name}, shown in Desk only` : ''; }, when: focusedId, run: () => renameSession(focusedId()) },
   { id: 'pane-new-win', name: 'Move this pane to a new window', sub: 'the session keeps running there', key: 'Ctrl+Shift+M', when: focusedId, run: () => desk.moveSession(focusedId(), 'new') },
   { id: 'win-close', name: 'Close this window', sub: () => snap && snap.windows && snap.windows.length > 1 ? 'its sessions keep running' : 'the last window: this quits Desk', run: () => desk.closeWindow() },

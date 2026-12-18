@@ -29,6 +29,9 @@ svg.g { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-widt
 .chip.conn .dot { background: var(--accent); }
 .pop { position: absolute; z-index: 20; min-width: min(300px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: var(--sp-2); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-2); box-shadow: var(--shadow-pop); }
 #accpop { top: calc(var(--tabbar-h) - 2px); }
+#accpop .row { grid-template-columns: 18px 1fr auto auto; }
+#accpop .acc-new { height: 24px; padding: 0 var(--sp-2); color: var(--accent); border: 1px solid var(--line-strong); }
+#accpop .acc-new:hover, #accpop .acc-new:focus-visible { background: var(--accent-soft); color: var(--ink); }
 .pop .row, .pal .row { display: grid; grid-template-columns: 18px 1fr auto; column-gap: var(--sp-4); align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-1); cursor: pointer; }
 .pop .row:hover, .pop .row:focus-visible, .pal .row:hover, .pal .row:focus-visible { background: var(--surface-2); }
 .pop .row.on, .pal .row.on { background: var(--accent-soft); }
@@ -201,8 +204,6 @@ body.typing .glyph svg, body.typing .machine .chip.conn { animation-play-state: 
 .tab { padding: 6px 10px; display: flex; align-items: center; gap: 6px; cursor: pointer; border-right: 1px solid var(--line); font-family: var(--font-mono); font-size: var(--fs-13); white-space: nowrap; color: var(--ink-3); user-select: none; }
 .tab:hover { background: var(--surface-2); color: var(--ink); }
 .tab.placed { color: var(--ink); background: var(--surface-2); }
-.tab.away { font-style: italic; opacity: .7; }
-.tab.away .slotno { color: var(--ink-3); }
 .tab.focused { background: var(--paper); color: var(--ink); box-shadow: inset 0 1px 0 var(--accent); }
 .tab .dot { width: 8px; height: 8px; border-radius: 50%; }
 .tab .slotno { font-size: 10px; color: var(--accent); }
